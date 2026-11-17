@@ -42,7 +42,7 @@ The Data Access BB consists of the following main components:
    openEO API implementation backed by titiler, serving on-the-fly raster processing/visualisation services under `/openeo`
 
 5. **Optional Components:**
-   - **Monitoring**: Grafana, Prometheus, kube-state-metrics, node-exporter, prometheus-adapter and metrics server, deployed with eoAPI
+   - **Monitoring**: Grafana, Prometheus, kube-state-metrics, node-exporter and prometheus-adapter, deployed with eoAPI
    - **eoapi-notifier**: CloudEvents integration for event-driven workflows
    - **geoparquet-exporter**: Scheduled export of pgSTAC collections/items to GeoParquet on S3
    - **IAM Integration**: Keycloak authentication, enforced by `stac-auth-proxy`

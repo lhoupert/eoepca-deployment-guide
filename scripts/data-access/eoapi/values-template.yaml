@@ -261,13 +261,12 @@ browser:
 {{- if eq (getenv "ENABLE_MONITORING") "yes" }}
 # Monitoring: the components eoapi-support 0.1.7 deployed in 2.1, from this chart's bundled subcharts.
 # `monitoring.*` / `observability.grafana` only switch them on; their values go under the top-level
-# subchart keys (grafana, prometheus, prometheus-adapter, metrics-server).
+# subchart keys (grafana, prometheus, prometheus-adapter). No metrics-server: 2.1's never registered the Metrics
+# API (`apiService.create: false`); the cluster's own metrics-server serves `kubectl top` and the autoscalers.
 monitoring:
   prometheus:
     enabled: true
   prometheusAdapter:
-    enabled: true
-  metricsServer:
     enabled: true
 observability:
   grafana:
@@ -379,12 +378,4 @@ prometheus-adapter:
         name:
           as: nginx_ingress_controller_requests_rate_stac_eoapi
         metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
-metrics-server:
-  image:
-    tag: "v0.9.1@sha256:9b0ba1926e1d3089673f45461c3c1416109dea33b3ba3434048defd380df329b"
-  apiService:
-    create: false   # as in 2.1: the cluster's own metrics-server serves the Metrics API
-  args:
-    - --kubelet-insecure-tls
-    - --kubelet-preferred-address-types=InternalIP
 {{- end }}
