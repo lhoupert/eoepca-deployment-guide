@@ -60,7 +60,7 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 | | node-exporter image | v1.6.1 | v1.12.1-distroless |
 | | kube-state-metrics image | v2.10.0 | v2.20.0 |
 | | prometheus-adapter image | v0.11.1 | v0.12.0 |
-| | metrics-server image | `bitnamilegacy/metrics-server:0.7.1` | v0.9.1 |
+| | metrics-server image | `bitnamilegacy/metrics-server:0.7.1` | Removed (unused: the cluster's metrics-server serves the Metrics API) |
 | | eoapi-maps-plugin | 0.0.21 | Removed |
 | Resource Registration | `registration-api` | 2.0.0 | 2.1.0 |
 | | `registration-harvester` chart | 2.0.0 | 2.0.0 |
