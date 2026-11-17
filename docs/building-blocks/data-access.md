@@ -42,7 +42,7 @@ The Data Access BB consists of the following main components:
    openEO API implementation backed by titiler, serving on-the-fly raster processing/visualisation services under `/openeo`
 
 5. **Optional Components:**
-   - **eoapi-support**: Monitoring stack (Grafana, Prometheus, metrics server)
+   - **Monitoring**: Grafana, Prometheus, kube-state-metrics, node-exporter, prometheus-adapter and metrics server, deployed with eoAPI
    - **eoapi-notifier**: CloudEvents integration for event-driven workflows
    - **geoparquet-exporter**: Scheduled export of pgSTAC collections/items to GeoParquet on S3
    - **IAM Integration**: Keycloak authentication, enforced by `stac-auth-proxy`
@@ -136,6 +136,7 @@ During the script execution, you will be prompted to provide:
 
 - **`ENABLE_TRANSACTIONS`**: Enable STAC transactions extension (yes/no)
 - **`ENABLE_EOAPI_NOTIFIER`**: Enable CloudEvents notifier (yes/no). Emits a CloudEvent on every STAC item change to the [Notification and Automation](./notification-automation.md) BB's default broker - that BB must be deployed prior to Data Access, or the events have nowhere to go.
+- **`ENABLE_MONITORING`**: Deploy the monitoring stack with eoAPI (yes/no); Grafana is served at `eoapisupport.<INGRESS_HOST>`
 - **`ENABLE_GEOPARQUET_EXPORT`**: Enable scheduled pgSTAC-to-geoparquet export to S3 (yes/no)
     - If yes, you'll be prompted for **`GEOPARQUET_EXPORT_S3_BUCKET`** - the destination `s3://` path, reusing the same S3 credentials as raster/multidim
 
@@ -201,6 +202,14 @@ helm upgrade --install pgo oci://registry.developers.crunchydata.com/crunchydata
 ```
 
 #### Deploy eoAPI
+
+With `ENABLE_MONITORING=yes` this step also deploys the monitoring stack.
+
+!!! note "Upgrading a deployment that has the `eoapi-support` chart"
+    Earlier versions of this guide installed monitoring as a separate `eoapi-support` release. Remove it first with
+    `helm uninstall eoapi-support -n data-access`: both charts create the `eoapi-dashboards` ConfigMap, so this step
+    fails while it exists. The uninstall also deletes the old Prometheus volume and the metrics it holds.
+
 ```bash
 helm repo add eoapi https://developmentseed.org/eoapi-k8s/
 helm repo update eoapi
@@ -273,14 +282,6 @@ if [ "${ENABLE_GEOPARQUET_EXPORT}" = "yes" ]; then
 fi
 ```
 
-#### (Optional) Deploy Monitoring
-```bash
-helm upgrade -i eoapi-support eoapi/eoapi-support \
-  --version 0.1.7 \
-  --namespace data-access \
-  --values eoapi-support/generated-values.yaml
-```
-
 ---
 
 ### 3. Monitoring the Deployment
@@ -295,11 +296,7 @@ Run validation:
 bash validation.sh
 ```
 
-If you skipped the "(Optional) Deploy Monitoring" step, pass `nomonitoring` - otherwise the script expects `eoapi-support`'s pods/services and reports them missing:
-
-```bash
-bash validation.sh nomonitoring
-```
+With `ENABLE_MONITORING=yes` the script also checks the monitoring stack.
 
 ---
 
@@ -493,7 +490,7 @@ fi
 if [ "${ENABLE_GEOPARQUET_EXPORT:-no}" = "yes" ]; then
   helm uninstall geoparquet-exporter -n data-access
 fi
-helm uninstall eoapi-support -n data-access  # if monitoring was installed
+helm uninstall eoapi-support -n data-access  # only if an earlier version of this guide installed it
 
 kubectl delete namespace data-access
 ```

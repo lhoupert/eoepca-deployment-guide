@@ -289,3 +289,133 @@ browser:
       client_id: "{{ getenv "EOAPI_CLIENT_ID" }}"
       redirect_uri: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/browser/auth"
   {{- end }}
+{{- if eq (getenv "ENABLE_MONITORING") "yes" }}
+# Monitoring: the components eoapi-support 0.1.7 deployed in 2.1, from this chart's bundled subcharts.
+# `monitoring.*` / `observability.grafana` only switch them on; their values go under the top-level
+# subchart keys (grafana, prometheus, prometheus-adapter, metrics-server).
+monitoring:
+  prometheus:
+    enabled: true
+  prometheusAdapter:
+    enabled: true
+  metricsServer:
+    enabled: true
+observability:
+  grafana:
+    enabled: true
+grafana:
+  image:
+    tag: "12.4.15@sha256:2894082f6cf7081aefdc1389265c04000812309208c190d75e8c65f7a30e4b7e"
+  testFramework:
+    enabled: false   # otherwise the chart adds a test pod
+  rbac:
+    namespaced: true
+  resources:   # Grafana 12.4.15 holds ~380Mi with the eoAPI dashboard in use
+    requests:
+      cpu: 50m
+      memory: 400Mi
+    limits:
+      memory: 768Mi
+  ingress:
+    enabled: true
+    ingressClassName: {{ getenv "INGRESS_CLASS" }}
+    hosts:
+      - eoapisupport.{{ getenv "INGRESS_HOST" }}
+    annotations:
+      kubernetes.io/ingress.class: {{ getenv "INGRESS_CLASS" }}
+      {{- range $key, $value := (datasource "annotations") }}
+      {{ $key }}: "{{ $value }}"
+      {{- end }}
+    {{- if eq ( getenv "HTTP_SCHEME" ) "https" }}
+    tls:
+      - secretName: eoapisupport-tls
+        hosts:
+          - eoapisupport.{{ getenv "INGRESS_HOST" }}
+    {{- end }}
+  datasources:
+    datasources.yaml:
+      datasources:
+        - name: prometheus
+          orgId: 1
+          type: prometheus
+          url: http://eoapi-prometheus-server.data-access.svc.cluster.local
+          access: proxy
+          jsonData:
+            timeInterval: "1m"   # Prometheus' scrape interval
+          isDefault: true
+          editable: true
+          version: 2
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: default
+          orgId: 1
+          folder: ""
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+  dashboardsConfigMaps:
+    default: eoapi-dashboards
+prometheus:
+  alertmanager:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  prometheus-node-exporter:
+    image:
+      tag: v1.12.1
+      distroless: true
+      digest: "sha256:8c9bac11973b94b59be88d6e11fee4429aa743c8846cdc75d65b18db33f6a106"
+  kube-state-metrics:
+    image:
+      tag: v2.20.0
+      sha: "sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b"
+  configmapReload:
+    prometheus:
+      image:
+        tag: "v0.95.2-distroless@sha256:2c66ffd3e031ed9ac681a0aecb0d9b10f30354ddcc52bf82d87a1a4d02dfaf2b"
+  server:
+    image:
+      tag: "v3.16.0-distroless@sha256:9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba"
+    persistentVolume:
+      storageClass: "{{ getenv "PERSISTENT_STORAGECLASS" }}"
+prometheus-adapter:
+  image:
+    tag: "v0.12.0@sha256:932eae60e2bcf9c4660d6442da066ef1a79b4ea7cc232c61c7303069216ca006"
+  prometheus:
+    url: http://eoapi-prometheus-server.data-access.svc.cluster.local
+    port: 80
+  # Request-rate metrics for the autoscalers' `requestRate` type; they need the nginx ingress controller
+  rules:
+    default: false
+    custom:
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_vector_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_raster_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_stac_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+metrics-server:
+  image:
+    tag: "v0.9.1@sha256:9b0ba1926e1d3089673f45461c3c1416109dea33b3ba3434048defd380df329b"
+  apiService:
+    create: false   # as in 2.1: the cluster's own metrics-server serves the Metrics API
+  args:
+    - --kubelet-insecure-tls
+    - --kubelet-preferred-address-types=InternalIP
+{{- end }}

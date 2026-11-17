@@ -53,7 +53,14 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 | | STAC Manager | 0.0.11 | 1.0.4 |
 | | titiler-openeo | - | `titiler-openeo-v0.12.0` (image v0.9.1) |
 | | pgstac-geoparquet-exporter | - | v0.3.4 |
-| | eoapi-support | 0.1.7 | 0.1.7 |
+| | eoapi-support | 0.1.7 | Removed (monitoring is part of the eoAPI release) |
+| | Grafana image (monitoring) | 10.3.3 | 12.4.15 |
+| | Prometheus image (monitoring) | v2.47.0 | v3.16.0-distroless |
+| | Prometheus config-reloader image | v0.67.0 | v0.95.2-distroless |
+| | node-exporter image | v1.6.1 | v1.12.1-distroless |
+| | kube-state-metrics image | v2.10.0 | v2.20.0 |
+| | prometheus-adapter image | v0.11.1 | v0.12.0 |
+| | metrics-server image | `bitnamilegacy/metrics-server:0.7.1` | v0.9.1 |
 | | eoapi-maps-plugin | 0.0.21 | Removed |
 | Resource Registration | `registration-api` | 2.0.0 | 2.1.0 |
 | | `registration-harvester` chart | 2.0.0 | 2.0.0 |
@@ -94,7 +101,7 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 Each building block page describes a fresh installation. Points that need particular attention when upgrading an existing 2.0 deployment:
 
 * **IAM** - Keycloak moves from the Bitnami chart to the Keycloak Operator.
-* **Data Access** - PGO moves from 5.x to 6.x, and `eoapi-maps-plugin` is no longer deployed.
+* **Data Access** - PGO moves from 5.x to 6.x, and `eoapi-maps-plugin` is no longer deployed. Monitoring moves into the eoAPI release (`ENABLE_MONITORING`): uninstall `eoapi-support` first, which deletes its metrics history.
 * **Resource Registration** - the harvester workflow engine changes from Flowable to Operaton.
 * **Datacube Access** - the `datacube-access` chart is no longer part of the deployment.
 * **openEO Argo** - requires IAM; the basic-auth proxy is no longer provided.
