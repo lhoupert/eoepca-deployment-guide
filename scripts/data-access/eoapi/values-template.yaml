@@ -325,7 +325,9 @@ grafana:
       {{- range $key, $value := (datasource "annotations") }}
       {{ $key }}: "{{ $value }}"
       {{- end }}
-    {{- if eq ( getenv "HTTP_SCHEME" ) "https" }}
+    # With APISIX, eoapi/ingress-template.yaml serves this host's TLS through an ApisixTls; a second certificate here
+    # leaves the route out, or the APISIX webhook rejects the ingress
+    {{- if and (eq (getenv "HTTP_SCHEME") "https") (ne (getenv "INGRESS_CLASS") "apisix") }}
     tls:
       - secretName: eoapisupport-tls
         hosts:
