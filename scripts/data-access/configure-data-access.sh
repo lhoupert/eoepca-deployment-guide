@@ -33,6 +33,7 @@ fi
 
 ask "ENABLE_TRANSACTIONS" "Enable STAC transactions extension? (yes/no)" "yes" is_yes_no
 ask "ENABLE_EOAPI_NOTIFIER" "Enable EOAPI notifier for CloudEvents? (yes/no)" "no" is_yes_no
+ask "ENABLE_MONITORING" "Deploy the monitoring stack (Grafana, Prometheus) with eoAPI? (yes/no)" "no" is_yes_no
 
 # Geoparquet export (optional): periodically exports pgSTAC collections/items
 # to geoparquet on an S3 bucket. Reuses the same S3 credentials as raster/multidim.
@@ -52,7 +53,6 @@ if [ "$USE_EXTERNAL_POSTGRES" != "yes" ]; then
     gomplate -f "postgres/$TEMPLATE_PATH" -o "postgres/$OUTPUT_PATH" --datasource annotations="$GOMPLATE_DATASOURCE_ANNOTATIONS"
 fi
 
-gomplate -f "eoapi-support/$TEMPLATE_PATH" -o "eoapi-support/$OUTPUT_PATH" --datasource annotations="$GOMPLATE_DATASOURCE_ANNOTATIONS"
 gomplate -f "stac-manager/$TEMPLATE_PATH" -o "stac-manager/$OUTPUT_PATH" --datasource annotations="$GOMPLATE_DATASOURCE_ANNOTATIONS"
 gomplate -f "titiler-openeo/$TEMPLATE_PATH" -o "titiler-openeo/$OUTPUT_PATH" --datasource annotations="$GOMPLATE_DATASOURCE_ANNOTATIONS"
 
