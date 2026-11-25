@@ -221,6 +221,8 @@ stac-auth-proxy:
 {{- if eq (getenv "ENABLE_EOAPI_NOTIFIER") "yes" }}
 eoapi-notifier:
   enabled: true
+  image:
+    tag: "0.1.1@sha256:31f5662c113e87041cc49df239f93cd10e6b0b4ce452b2ee05c300282dbabc32"
   config:
     sources:
       - type: pgstac
