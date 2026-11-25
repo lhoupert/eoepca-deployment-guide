@@ -304,7 +304,7 @@ observability:
     enabled: true
 grafana:
   image:
-    tag: "12.4.15@sha256:2894082f6cf7081aefdc1389265c04000812309208c190d75e8c65f7a30e4b7e"
+    tag: "12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7"
   testFramework:
     enabled: false   # otherwise the chart adds a test pod
   rbac:
