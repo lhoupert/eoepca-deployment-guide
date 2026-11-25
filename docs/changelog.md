@@ -57,7 +57,7 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 | | Grafana image (monitoring) | 10.3.3 | 12.4.16 |
 | | Prometheus image (monitoring) | v2.47.0 | v3.16.0-distroless |
 | | Prometheus config-reloader image | v0.67.0 | v0.95.2-distroless |
-| | node-exporter image | v1.6.1 | v1.12.1-distroless |
+| | node-exporter image | v1.6.1 | v1.13.1-distroless |
 | | kube-state-metrics image | v2.10.0 | v2.20.0 |
 | | prometheus-adapter image | v0.11.1 | v0.12.0 |
 | | metrics-server image | `bitnamilegacy/metrics-server:0.7.1` | Removed (unused: the cluster's metrics-server serves the Metrics API) |
