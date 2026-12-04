@@ -47,16 +47,19 @@ pgstacBootstrap:
   image:
     name: ghcr.io/stac-utils/pgstac-pypgstac
     tag: "v0.10.2@sha256:71bb2db9277df41bcd29e2f7e90a37ffb17f3c3b73266309b2dd29713d77b321"
+  waitImage:
+    name: alpine/kubectl
+    tag: "1.37.2@sha256:06c6e028a77b54849182acb93e77f91f6312db02c6232e053212add91309349a"
   settings:
     loadSamples: false
     pgstacSettings:
       use_queue: "true"
-      update_collection_extent: "false"
+      update_collection_extent: "scheduled"
     envVars:
       KEEP_ALIVE: "false"
     queueProcessor:
       schedule: "0 * * * *"
-    extentUpdater:
+    maintenance:
       schedule: "0 */12 * * *"
 
 raster:
@@ -84,6 +87,12 @@ multidim:
   image:
     name: ghcr.io/developmentseed/titiler-md-demo
     tag: "0f63f151a05f66a3f026ab2d85575e6083aa0f6b@sha256:c8296740da912247feda5f732a25f9a55a00c191193bb9a904f7565545f74436"
+  # The chart's default command serves titiler.xarray; this image serves titiler_md_demo
+  command:
+    - "uvicorn"
+    - "titiler_md_demo.main:app"
+    - "--host=$(HOST)"
+    - "--port=$(PORT)"
   ingress:
     path: "/multidim"
   settings:
@@ -268,10 +277,6 @@ browser:
   image:
     name: ghcr.io/radiantearth/stac-browser
     tag: "5.2.1@sha256:15c924ccceae6cd1bfadbc5a40067024ed3006cad22786ac153510e036a2ee6b"
-  # The upstream image is not built for a sub-path: set it at runtime
-  extraEnv:
-    - name: SB_pathPrefix
-      value: "/browser/"
   catalogUrl: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/stac"
   catalogTitle: "EOEPCA Data Catalog"
   catalogImage: "https://eoepca.org/media_portal/images/eoepca_logo_no_bg.original.png"
@@ -289,6 +294,11 @@ browser:
       client_id: "{{ getenv "EOAPI_CLIENT_ID" }}"
       redirect_uri: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/browser/auth"
   {{- end }}
+
+docServer:
+  image:
+    name: nginx/nginx-unprivileged
+    tag: "1.31.10-alpine-slim@sha256:fb5a2e7312fbeb24915eae41ed734b0ad0dcb1d58c25fd02087a09f548905c7c"
 {{- if eq (getenv "ENABLE_MONITORING") "yes" }}
 # Monitoring: the components eoapi-support 0.1.7 deployed in 2.1, from this chart's bundled subcharts.
 # `monitoring.*` / `observability.grafana` only switch them on; their values go under the top-level
@@ -307,6 +317,14 @@ grafana:
     tag: "12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7"
   testFramework:
     enabled: false   # otherwise the chart adds a test pod
+  # The chart's defaults expose Grafana through a public AWS load balancer; the guide serves it through the ingress
+  # (the chart's AWS annotations stay, but do nothing on a ClusterIP Service)
+  service:
+    type: ClusterIP
+  # Dashboards come from the eoapi-dashboards ConfigMap below; the sidecar would also need read access to Secrets
+  sidecar:
+    dashboards:
+      enabled: false
   rbac:
     namespaced: true
   resources:   # Grafana 12.4.15 holds ~380Mi with the eoAPI dashboard in use

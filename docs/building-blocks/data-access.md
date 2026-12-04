@@ -55,7 +55,7 @@ Before deploying the Data Access Building Block, ensure you have the following:
 
 | Component          | Requirement                            | Documentation Link                                                |
 | ------------------ | -------------------------------------- | ----------------------------------------------------------------- |
-| Kubernetes         | Cluster (tested on v1.32)              | [Installation Guide](../prerequisites/kubernetes.md)             |
+| Kubernetes         | Cluster v1.32 or newer                 | [Installation Guide](../prerequisites/kubernetes.md)             |
 | Helm               | Version 3.5 or newer                   | [Installation Guide](https://helm.sh/docs/intro/install/)         |
 | kubectl            | Configured for cluster access          | [Installation Guide](https://kubernetes.io/docs/tasks/tools/)     |
 | Ingress Controller | Properly installed (NGINX or APISIX)   | [Installation Guide](../prerequisites/ingress/overview.md)       |
@@ -148,7 +148,7 @@ Configure via `pgstacBootstrap.settings.pgstacSettings`:
 |------------|-------------|---------|--------|
 | `queue_timeout` | Timeout for queued queries | `"10 minutes"` | PostgreSQL interval |
 | `use_queue` | Enable query queue mechanism | `"true"` | boolean string |
-| `update_collection_extent` | Auto-update collection extents | `"false"` | boolean string |
+| `update_collection_extent` | Update collection extents on item writes (`"true"`), never (`"false"`), or with the maintenance CronJob (`"scheduled"`) | `"scheduled"` | string |
 | `context` | Return `numberMatched` on search: `"on"`, `"off"`, or `"auto"` | `"off"` | string |
 | `context_estimated_count` | Row threshold above which `context: "auto"` uses an estimate | `"100000"` | numeric string |
 
@@ -161,12 +161,12 @@ CronJobs are conditionally created based on PgSTAC settings:
     - Processes queries that exceeded timeout
     - Configurable via `pgstacBootstrap.settings.queueProcessor.schedule`
 
-- **Extent Updater** (created when `update_collection_extent: "false"` - i.e. extents are *not* kept up to date inline on every item write, so this CronJob is the periodic fallback that recalculates them instead):
+- **Maintenance** (created when `update_collection_extent: "scheduled"` - i.e. extents are *not* kept up to date inline on every item write, so this CronJob recalculates them instead):
     - Schedule: `"0 */12 * * *"` (every 12 hours)
     - Updates collection spatial/temporal boundaries
-    - Configurable via `pgstacBootstrap.settings.extentUpdater.schedule`
+    - Configurable via `pgstacBootstrap.settings.maintenance.schedule`
 
-By default, both CronJobs are created (`use_queue=true`, `update_collection_extent=false`). Both schedules are customizable using standard cron format.
+By default, both CronJobs are created (`use_queue=true`, `update_collection_extent=scheduled`). Both schedules are customizable using standard cron format.
 
 **Example PgSTAC Configuration:**
 
@@ -177,7 +177,7 @@ pgstacBootstrap:
       # Performance tuning for large datasets
       queue_timeout: "20 minutes"
       use_queue: "true"
-      update_collection_extent: "false"
+      update_collection_extent: "scheduled"
 ```
 
 ### 2. Deployment
@@ -214,7 +214,7 @@ With `ENABLE_MONITORING=yes` this step also deploys the monitoring stack.
 helm repo add eoapi https://developmentseed.org/eoapi-k8s/
 helm repo update eoapi
 helm upgrade -i eoapi eoapi/eoapi \
-  --version 0.13.1 \
+  --version 0.18.1 \
   --namespace data-access \
   --create-namespace \
   --values eoapi/generated-values.yaml
@@ -223,6 +223,8 @@ helm upgrade -i eoapi eoapi/eoapi \
 !!! warning "Upgrading an existing installation"
     pgSTAC migrations only go forward. Before upgrading, back up the database and note its version
     (`SELECT pgstac.get_version();`). Only a restore from that backup undoes the upgrade.
+    Re-run `configure-data-access.sh` first: values generated for an older chart version do not work with this one.
+    If `helm upgrade` fails, fix the cause and run it again; until a run succeeds, the release is partly upgraded.
 
 #### Deploy STAC Manager
 ```bash

@@ -48,7 +48,7 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 | | OPA image | Not pinned | 1.7.1 |
 | | OPAL client / server images | Chart defaults | 0.8.0 |
 | Resource Discovery | `rm-resource-catalogue` | 2.0.0 | 2.1.0 |
-| Data Access | eoAPI | 0.7.12 | 0.13.1 |
+| Data Access | eoAPI | 0.7.12 | 0.18.1 |
 | | Crunchy Postgres Operator (PGO) | 5.6.0 | 6.0.4 |
 | | STAC Manager | 0.0.11 | 1.0.4 |
 | | titiler-openeo | - | `titiler-openeo-v0.12.0` (image v0.9.1) |
