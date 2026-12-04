@@ -42,7 +42,7 @@ The Data Access BB consists of the following main components:
    openEO API implementation backed by titiler, serving on-the-fly raster processing/visualisation services under `/openeo`
 
 5. **Optional Components:**
-   - **eoapi-support**: Monitoring stack (Grafana, Prometheus, metrics server)
+   - **Monitoring**: Grafana, Prometheus, kube-state-metrics, node-exporter and prometheus-adapter, deployed with eoAPI
    - **eoapi-notifier**: CloudEvents integration for event-driven workflows
    - **geoparquet-exporter**: Scheduled export of pgSTAC collections/items to GeoParquet on S3
    - **IAM Integration**: Keycloak authentication, enforced by `stac-auth-proxy`
@@ -55,7 +55,7 @@ Before deploying the Data Access Building Block, ensure you have the following:
 
 | Component          | Requirement                            | Documentation Link                                                |
 | ------------------ | -------------------------------------- | ----------------------------------------------------------------- |
-| Kubernetes         | Cluster (tested on v1.32)              | [Installation Guide](../prerequisites/kubernetes.md)             |
+| Kubernetes         | Cluster v1.32 or newer                 | [Installation Guide](../prerequisites/kubernetes.md)             |
 | Helm               | Version 3.5 or newer                   | [Installation Guide](https://helm.sh/docs/intro/install/)         |
 | kubectl            | Configured for cluster access          | [Installation Guide](https://kubernetes.io/docs/tasks/tools/)     |
 | Ingress Controller | Properly installed (NGINX or APISIX)   | [Installation Guide](../prerequisites/ingress/overview.md)       |
@@ -136,6 +136,7 @@ During the script execution, you will be prompted to provide:
 
 - **`ENABLE_TRANSACTIONS`**: Enable STAC transactions extension (yes/no)
 - **`ENABLE_EOAPI_NOTIFIER`**: Enable CloudEvents notifier (yes/no). Emits a CloudEvent on every STAC item change to the [Notification and Automation](./notification-automation.md) BB's default broker - that BB must be deployed prior to Data Access, or the events have nowhere to go.
+- **`ENABLE_MONITORING`**: Deploy the monitoring stack with eoAPI (yes/no); Grafana is served at `eoapisupport.<INGRESS_HOST>`
 - **`ENABLE_GEOPARQUET_EXPORT`**: Enable scheduled pgSTAC-to-geoparquet export to S3 (yes/no)
     - If yes, you'll be prompted for **`GEOPARQUET_EXPORT_S3_BUCKET`** - the destination `s3://` path, reusing the same S3 credentials as raster/multidim
 
@@ -147,7 +148,7 @@ Configure via `pgstacBootstrap.settings.pgstacSettings`:
 |------------|-------------|---------|--------|
 | `queue_timeout` | Timeout for queued queries | `"10 minutes"` | PostgreSQL interval |
 | `use_queue` | Enable query queue mechanism | `"true"` | boolean string |
-| `update_collection_extent` | Auto-update collection extents | `"false"` | boolean string |
+| `update_collection_extent` | Update collection extents on item writes (`"true"`), never (`"false"`), or with the maintenance CronJob (`"scheduled"`) | `"scheduled"` | string |
 | `context` | Return `numberMatched` on search: `"on"`, `"off"`, or `"auto"` | `"off"` | string |
 | `context_estimated_count` | Row threshold above which `context: "auto"` uses an estimate | `"100000"` | numeric string |
 
@@ -160,12 +161,12 @@ CronJobs are conditionally created based on PgSTAC settings:
     - Processes queries that exceeded timeout
     - Configurable via `pgstacBootstrap.settings.queueProcessor.schedule`
 
-- **Extent Updater** (created when `update_collection_extent: "false"` - i.e. extents are *not* kept up to date inline on every item write, so this CronJob is the periodic fallback that recalculates them instead):
+- **Maintenance** (created when `update_collection_extent: "scheduled"` - i.e. extents are *not* kept up to date inline on every item write, so this CronJob recalculates them instead):
     - Schedule: `"0 */12 * * *"` (every 12 hours)
     - Updates collection spatial/temporal boundaries
-    - Configurable via `pgstacBootstrap.settings.extentUpdater.schedule`
+    - Configurable via `pgstacBootstrap.settings.maintenance.schedule`
 
-By default, both CronJobs are created (`use_queue=true`, `update_collection_extent=false`). Both schedules are customizable using standard cron format.
+By default, both CronJobs are created (`use_queue=true`, `update_collection_extent=scheduled`). Both schedules are customizable using standard cron format.
 
 **Example PgSTAC Configuration:**
 
@@ -176,7 +177,7 @@ pgstacBootstrap:
       # Performance tuning for large datasets
       queue_timeout: "20 minutes"
       use_queue: "true"
-      update_collection_extent: "false"
+      update_collection_extent: "scheduled"
 ```
 
 ### 2. Deployment
@@ -193,7 +194,7 @@ bash apply-secrets.sh
 
 ```bash
 helm upgrade --install pgo oci://registry.developers.crunchydata.com/crunchydata/pgo \
-  --version 6.0.1 \
+  --version 6.0.4 \
   --namespace data-access \
   --create-namespace \
   --values postgres/generated-values.yaml \
@@ -201,22 +202,36 @@ helm upgrade --install pgo oci://registry.developers.crunchydata.com/crunchydata
 ```
 
 #### Deploy eoAPI
+
+With `ENABLE_MONITORING=yes` this step also deploys the monitoring stack.
+
+!!! note "Upgrading a deployment that has the `eoapi-support` chart"
+    Earlier versions of this guide installed monitoring as a separate `eoapi-support` release. Remove it first with
+    `helm uninstall eoapi-support -n data-access`: both charts create the `eoapi-dashboards` ConfigMap, so this step
+    fails while it exists. The uninstall also deletes the old Prometheus volume and the metrics it holds.
+
 ```bash
 helm repo add eoapi https://developmentseed.org/eoapi-k8s/
 helm repo update eoapi
 helm upgrade -i eoapi eoapi/eoapi \
-  --version 0.13.1 \
+  --version 0.18.1 \
   --namespace data-access \
   --create-namespace \
   --values eoapi/generated-values.yaml
 ```
+
+!!! warning "Upgrading an existing installation"
+    pgSTAC migrations only go forward. Before upgrading, back up the database and note its version
+    (`SELECT pgstac.get_version();`). Only a restore from that backup undoes the upgrade.
+    Re-run `configure-data-access.sh` first: values generated for an older chart version do not work with this one.
+    If `helm upgrade` fails, fix the cause and run it again; until a run succeeds, the release is partly upgraded.
 
 #### Deploy STAC Manager
 ```bash
 helm repo add stac-manager https://stac-manager.ds.io/
 helm repo update stac-manager
 helm upgrade -i stac-manager stac-manager/stac-manager \
-  --version 1.0.3 \
+  --version 1.0.4 \
   --namespace data-access \
   --values stac-manager/generated-values.yaml
 ```
@@ -261,20 +276,12 @@ Also only published as a git-sourced Helm chart:
 ```bash
 source ~/.eoepca/state
 if [ "${ENABLE_GEOPARQUET_EXPORT}" = "yes" ]; then
-  git clone --depth 1 --branch v0.2.4 https://github.com/developmentseed/pgstac-geoparquet-exporter /tmp/pgstac-geoparquet-exporter
+  git clone --depth 1 --branch v0.3.4 https://github.com/developmentseed/pgstac-geoparquet-exporter /tmp/pgstac-geoparquet-exporter
   helm upgrade -i geoparquet-exporter /tmp/pgstac-geoparquet-exporter/charts/pgstac-geoparquet-exporter \
     --namespace data-access \
     --values geoparquet-exporter/generated-values.yaml
   rm -rf /tmp/pgstac-geoparquet-exporter
 fi
-```
-
-#### (Optional) Deploy Monitoring
-```bash
-helm upgrade -i eoapi-support eoapi/eoapi-support \
-  --version 0.1.7 \
-  --namespace data-access \
-  --values eoapi-support/generated-values.yaml
 ```
 
 ---
@@ -291,11 +298,7 @@ Run validation:
 bash validation.sh
 ```
 
-If you skipped the "(Optional) Deploy Monitoring" step, pass `nomonitoring` - otherwise the script expects `eoapi-support`'s pods/services and reports them missing:
-
-```bash
-bash validation.sh nomonitoring
-```
+With `ENABLE_MONITORING=yes` the script also checks the monitoring stack.
 
 ---
 
@@ -489,7 +492,7 @@ fi
 if [ "${ENABLE_GEOPARQUET_EXPORT:-no}" = "yes" ]; then
   helm uninstall geoparquet-exporter -n data-access
 fi
-helm uninstall eoapi-support -n data-access  # if monitoring was installed
+helm uninstall eoapi-support -n data-access  # only if an earlier version of this guide installed it
 
 kubectl delete namespace data-access
 ```
