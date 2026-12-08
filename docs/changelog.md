@@ -54,7 +54,7 @@ The versions deployed by this guide, compared with Release 2.0. Helm chart versi
 | | titiler-openeo | - | `titiler-openeo-v0.12.0` (image v0.9.1) |
 | | pgstac-geoparquet-exporter | - | v0.3.4 |
 | | eoapi-support | 0.1.7 | Removed (monitoring is part of the eoAPI release) |
-| | Grafana image (monitoring) | 10.3.3 | 12.4.16 |
+| | Grafana image (monitoring) | 10.3.3 | 13.4.0 |
 | | Prometheus image (monitoring) | v2.47.0 | v3.16.0-distroless |
 | | Prometheus config-reloader image | v0.67.0 | v0.95.2-distroless |
 | | node-exporter image | v1.6.1 | v1.13.1-distroless |

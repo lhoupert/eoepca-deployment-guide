@@ -314,7 +314,7 @@ observability:
     enabled: true
 grafana:
   image:
-    tag: "12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7"
+    tag: "13.4.0-distroless@sha256:c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c"
   testFramework:
     enabled: false   # otherwise the chart adds a test pod
   # The chart's defaults expose Grafana through a public AWS load balancer; the guide serves it through the ingress
