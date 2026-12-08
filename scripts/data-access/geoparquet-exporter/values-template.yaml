@@ -1,7 +1,7 @@
 fullnameOverride: "geoparquet-exporter"
 
 image:
-  tag: "0.2.4"
+  tag: "0.3.4@sha256:a79dae6f26e910a2ebd5dcbac4f8bfb7e725dd84fc50d62fd072ec38dbe9ead4"
 
 stacApiUrl: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/stac"
 

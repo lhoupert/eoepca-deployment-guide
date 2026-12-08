@@ -3,12 +3,6 @@ source ../common/utils.sh
 source ../common/validation-utils.sh
 source "$HOME/.eoepca/state"
 
-# if arg1 is "nomonitoring" then the eoAPI monitoring is not expected
-NO_MONITORING="false"
-if [ "${1:-}" = "nomonitoring" ]; then
-  NO_MONITORING="true"
-fi
-
 set -e
 
 for deployment in eoapi-stac eoapi-raster eoapi-vector eoapi-multidim eoapi-browser eoapi-doc-server stac-manager titiler-openeo; do
@@ -35,9 +29,16 @@ if [ "${DATA_ACCESS_ENABLE_IAM:-no}" = "yes" ]; then
   check_deployment_ready "data-access" "eoapi-stac-auth-proxy"
 fi
 
-if [ "$NO_MONITORING" = "false" ]; then
-  check_service_exists "data-access" "eoapi-support-prometheus-server"
-  check_service_exists "data-access" "eoapi-support-grafana"
+if [ "${ENABLE_MONITORING:-no}" = "yes" ]; then
+  for deployment in eoapi-prometheus-server eoapi-grafana; do
+    check_deployment_ready "data-access" "$deployment"
+    check_service_exists "data-access" "$deployment"
+  done
+  check_deployment_ready "data-access" "eoapi-kube-state-metrics"
+  check_deployment_ready "data-access" "eoapi-prometheus-adapter"
+  check_daemonset_ready "data-access" "eoapi-prometheus-node-exporter"
+  check_pvc_bound "data-access" "eoapi-prometheus-server"
+  check_url_status_code "$HTTP_SCHEME://eoapisupport.$INGRESS_HOST/api/health" "200"
 fi
 
 if [ "${ENABLE_GEOPARQUET_EXPORT:-no}" = "yes" ]; then

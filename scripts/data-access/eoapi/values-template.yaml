@@ -44,20 +44,29 @@ postgrescluster:
 
 pgstacBootstrap:
   enabled: true
+  image:
+    name: ghcr.io/stac-utils/pgstac-pypgstac
+    tag: "v0.10.2@sha256:71bb2db9277df41bcd29e2f7e90a37ffb17f3c3b73266309b2dd29713d77b321"
+  waitImage:
+    name: alpine/kubectl
+    tag: "1.37.2@sha256:06c6e028a77b54849182acb93e77f91f6312db02c6232e053212add91309349a"
   settings:
     loadSamples: false
     pgstacSettings:
       use_queue: "true"
-      update_collection_extent: "false"
+      update_collection_extent: "scheduled"
     envVars:
       KEEP_ALIVE: "false"
     queueProcessor:
       schedule: "0 * * * *"
-    extentUpdater:
+    maintenance:
       schedule: "0 */12 * * *"
 
 raster:
   enabled: true
+  image:
+    name: ghcr.io/stac-utils/titiler-pgstac
+    tag: "3.2.2@sha256:047f4e85140c101d5b2c7900973f1d4a62073f55ca947b81edd32f2cacb2f8a6"
   ingress:
     path: "/raster"
   settings:
@@ -75,6 +84,15 @@ raster:
 
 multidim:
   enabled: true
+  image:
+    name: ghcr.io/developmentseed/titiler-md-demo
+    tag: "0f63f151a05f66a3f026ab2d85575e6083aa0f6b@sha256:c8296740da912247feda5f732a25f9a55a00c191193bb9a904f7565545f74436"
+  # The chart's default command serves titiler.xarray; this image serves titiler_md_demo
+  command:
+    - "uvicorn"
+    - "titiler_md_demo.main:app"
+    - "--host=$(HOST)"
+    - "--port=$(PORT)"
   ingress:
     path: "/multidim"
   settings:
@@ -90,6 +108,16 @@ multidim:
 
 stac:
   enabled: true
+  image:
+    name: ghcr.io/stac-utils/stac-fastapi-pgstac
+    tag: "7.4.0@sha256:08fc16f6d536d36d8b07fe031275794ca04d07db942e0d08ac30bd14f7eb010b"
+  # The chart's default command targets a module-level `app`, removed in stac-fastapi-pgstac 6.4.0
+  command:
+    - "uvicorn"
+    - "stac_fastapi.pgstac.app:create_app"
+    - "--factory"
+    - "--host=$(HOST)"
+    - "--port=$(PORT)"
   autoscaling:
     enabled: true
     minReplicas: 2
@@ -116,6 +144,9 @@ stac:
 
 vector:
   enabled: true
+  image:
+    name: ghcr.io/developmentseed/tipg
+    tag: "1.6.1@sha256:30b88f2a6b73317b7221da2eadbbf4bc44cdfc6f0db1d106fbc72264fa9fc1db"
   settings:
     resources:
       limits:
@@ -132,7 +163,7 @@ vector:
 stac-auth-proxy:
   enabled: true
   image:
-    tag: "v1.2.0"
+    tag: "v1.4.0@sha256:65e367a6bfb2f148a44d5688b82d24f055b2f3cd95979824fe2ae31512a84889"
   service:
     port: 8080
   env:
@@ -199,6 +230,8 @@ stac-auth-proxy:
 {{- if eq (getenv "ENABLE_EOAPI_NOTIFIER") "yes" }}
 eoapi-notifier:
   enabled: true
+  image:
+    tag: "0.1.1@sha256:31f5662c113e87041cc49df239f93cd10e6b0b4ce452b2ee05c300282dbabc32"
   config:
     sources:
       - type: pgstac
@@ -241,6 +274,9 @@ eoapi-notifier:
   enabled: false
 {{- end }}
 browser:
+  image:
+    name: ghcr.io/radiantearth/stac-browser
+    tag: "5.2.1@sha256:15c924ccceae6cd1bfadbc5a40067024ed3006cad22786ac153510e036a2ee6b"
   catalogUrl: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/stac"
   catalogTitle: "EOEPCA Data Catalog"
   catalogImage: "https://eoepca.org/media_portal/images/eoepca_logo_no_bg.original.png"
@@ -258,3 +294,139 @@ browser:
       client_id: "{{ getenv "EOAPI_CLIENT_ID" }}"
       redirect_uri: "{{ getenv "HTTP_SCHEME" }}://eoapi.{{ getenv "INGRESS_HOST" }}/browser/auth"
   {{- end }}
+
+docServer:
+  image:
+    name: nginx/nginx-unprivileged
+    tag: "1.31.10-alpine-slim@sha256:fb5a2e7312fbeb24915eae41ed734b0ad0dcb1d58c25fd02087a09f548905c7c"
+{{- if eq (getenv "ENABLE_MONITORING") "yes" }}
+# Monitoring: the components eoapi-support 0.1.7 deployed in 2.1, from this chart's bundled subcharts.
+# `monitoring.*` / `observability.grafana` only switch them on; their values go under the top-level
+# subchart keys (grafana, prometheus, prometheus-adapter). No metrics-server: 2.1's never registered the Metrics
+# API (`apiService.create: false`); the cluster's own metrics-server serves `kubectl top` and the autoscalers.
+monitoring:
+  prometheus:
+    enabled: true
+  prometheusAdapter:
+    enabled: true
+observability:
+  grafana:
+    enabled: true
+grafana:
+  image:
+    tag: "13.4.0-distroless@sha256:c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c"
+  testFramework:
+    enabled: false   # otherwise the chart adds a test pod
+  # The chart's defaults expose Grafana through a public AWS load balancer; the guide serves it through the ingress
+  # (the chart's AWS annotations stay, but do nothing on a ClusterIP Service)
+  service:
+    type: ClusterIP
+  # Dashboards come from the eoapi-dashboards ConfigMap below; the sidecar would also need read access to Secrets
+  sidecar:
+    dashboards:
+      enabled: false
+  rbac:
+    namespaced: true
+  resources:   # Grafana 12.4.15 holds ~380Mi with the eoAPI dashboard in use
+    requests:
+      cpu: 50m
+      memory: 400Mi
+    limits:
+      memory: 768Mi
+  ingress:
+    enabled: true
+    ingressClassName: {{ getenv "INGRESS_CLASS" }}
+    hosts:
+      - eoapisupport.{{ getenv "INGRESS_HOST" }}
+    annotations:
+      kubernetes.io/ingress.class: {{ getenv "INGRESS_CLASS" }}
+      {{- range $key, $value := (datasource "annotations") }}
+      {{ $key }}: "{{ $value }}"
+      {{- end }}
+    # With APISIX, eoapi/ingress-template.yaml serves this host's TLS through an ApisixTls; a second certificate here
+    # leaves the route out, or the APISIX webhook rejects the ingress
+    {{- if and (eq (getenv "HTTP_SCHEME") "https") (ne (getenv "INGRESS_CLASS") "apisix") }}
+    tls:
+      - secretName: eoapisupport-tls
+        hosts:
+          - eoapisupport.{{ getenv "INGRESS_HOST" }}
+    {{- end }}
+  datasources:
+    datasources.yaml:
+      datasources:
+        - name: prometheus
+          orgId: 1
+          type: prometheus
+          url: http://eoapi-prometheus-server.data-access.svc.cluster.local
+          access: proxy
+          jsonData:
+            timeInterval: "1m"   # Prometheus' scrape interval
+          isDefault: true
+          editable: true
+          version: 2
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: default
+          orgId: 1
+          folder: ""
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+  dashboardsConfigMaps:
+    default: eoapi-dashboards
+prometheus:
+  alertmanager:
+    enabled: false
+  prometheus-pushgateway:
+    enabled: false
+  prometheus-node-exporter:
+    image:
+      tag: v1.13.1
+      distroless: true
+      digest: "sha256:dbc46b5381ae47c5634a6ad16d7b4862191979b0ba4f4cfbdee85e5aa2fcd1e3"
+  kube-state-metrics:
+    image:
+      tag: v2.20.0
+      sha: "sha256:42cfe3723a5f058171c627537fb57a3ea0f26e4380fa18555a95cb1a1b4cfc5b"
+  configmapReload:
+    prometheus:
+      image:
+        tag: "v0.95.2-distroless@sha256:2c66ffd3e031ed9ac681a0aecb0d9b10f30354ddcc52bf82d87a1a4d02dfaf2b"
+  server:
+    image:
+      tag: "v3.16.0-distroless@sha256:9764044e09eb2c9e1abdb12d0f0188d4efb7384b0262d3c080f0fc59045c89ba"
+    persistentVolume:
+      storageClass: "{{ getenv "PERSISTENT_STORAGECLASS" }}"
+prometheus-adapter:
+  image:
+    tag: "v0.12.0@sha256:932eae60e2bcf9c4660d6442da066ef1a79b4ea7cc232c61c7303069216ca006"
+  prometheus:
+    url: http://eoapi-prometheus-server.data-access.svc.cluster.local
+    port: 80
+  # Request-rate metrics for the autoscalers' `requestRate` type; they need the nginx ingress controller
+  rules:
+    default: false
+    custom:
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_vector_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="vector",path=~"/vector.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_raster_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="raster",path=~"/raster.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+      - seriesQuery: '{__name__=~"^nginx_ingress_controller_requests$",namespace!=""}'
+        resources:
+          template: <<.Resource>>
+        name:
+          as: nginx_ingress_controller_requests_rate_stac_eoapi
+        metricsQuery: round(sum(rate(<<.Series>>{service="stac",path=~"/stac.*",<<.LabelMatchers>>}[5m])) by (<<.GroupBy>>), 0.001)
+{{- end }}
